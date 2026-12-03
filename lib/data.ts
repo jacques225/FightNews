@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import type { Article } from "./types";
 import { FRENCH_PUBLISHERS } from "./rss-sources";
 import { DEMO_ARTICLES } from "./demo";
+import { LIFESTYLE } from "./sports";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -9,8 +10,10 @@ const supabase = url && key ? createClient(url, key) : null;
 
 export const PER_PAGE = 24;
 
+// Sans rubrique précise (« Toute l'actu », « À l'instant » de l'accueil), on ne montre que les sports de
+// combat : le Lifestyle reste dans sa rubrique et son bloc de l'accueil.
 const demo = (sport?: string) =>
-  DEMO_ARTICLES.filter((a) => !sport || a.sport === sport).sort((a, b) => b.published_at.localeCompare(a.published_at));
+  DEMO_ARTICLES.filter((a) => (sport ? a.sport === sport : a.sport !== LIFESTYLE)).sort((a, b) => b.published_at.localeCompare(a.published_at));
 
 export async function getLatest(limit = 30, sport?: string): Promise<Article[]> {
   if (!supabase) return demo(sport).slice(0, limit);
@@ -21,7 +24,7 @@ export async function getLatest(limit = 30, sport?: string): Promise<Article[]> 
     .in("source_name", FRENCH_PUBLISHERS)
     .order("published_at", { ascending: false })
     .limit(limit);
-  if (sport) q = q.eq("sport", sport);
+  q = sport ? q.eq("sport", sport) : q.neq("sport", LIFESTYLE);
   const { data, error } = await q;
   if (error) throw error;
   return data as Article[];
@@ -43,7 +46,7 @@ export async function getPage(page: number, sport?: string): Promise<ArticlePage
     .in("source_name", FRENCH_PUBLISHERS)
     .order("published_at", { ascending: false })
     .range(from, from + PER_PAGE - 1);
-  if (sport) q = q.eq("sport", sport);
+  q = sport ? q.eq("sport", sport) : q.neq("sport", LIFESTYLE);
   const { data, count, error } = await q;
   if (error?.code === "PGRST103") return { articles: [], page, totalPages: 0 }; // page au-delà de la dernière
   if (error) throw error;
