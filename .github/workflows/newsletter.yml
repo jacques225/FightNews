@@ -5,6 +5,10 @@ on:
     - cron: "0 7 * * 5"   # vendredi 7 h UTC (9 h à Paris l'été, 8 h l'hiver)
   workflow_dispatch: {}   # bouton "Run workflow" pour l'envoyer à la main
 
+# Jeton GitHub en lecture seule : ces tâches n'écrivent rien dans le dépôt.
+permissions:
+  contents: read
+
 jobs:
   newsletter:
     # Ne part tout seul qu'une fois la variable NEWSLETTER_ENABLED mise à "true".
