@@ -16,6 +16,7 @@
     "test": "node --import tsx --test pipeline/*.test.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
     "@supabase/supabase-js": "^2",
     "motion": "14.9.1",
     "next": "^15",

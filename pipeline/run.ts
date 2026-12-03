@@ -1,8 +1,9 @@
-/** Flux RSS français → titre, court extrait, photo et source → Supabase. Aucun appel à une IA. */
+/** Flux RSS français → titre, court extrait, photo et source → Supabase. Résumé rédigé par Claude si ANTHROPIC_API_KEY est là. */
 import { createClient } from "@supabase/supabase-js";
 import { MAX_NEW_PER_RUN, SOURCES, eachSource, itemDate, publisherOf, readSource, snippetOf, MissingKeyError, currentVideos, imageOf, type Source } from "./feeds";
 import { excerpt, fullText, isRepeat, sportOf, isCombatNews } from "./without-ai";
 import { previewImage } from "./preview";
+import { aiUsable, writeBody } from "./ai-writer";
 import { LIFESTYLE } from "../lib/sports";
 
 const DRY_RUN = process.argv.includes("--dry-run");
@@ -17,6 +18,41 @@ const MAX_PER_SHOP_PER_DAY = 4;
 const PREVIEWS_PER_RUN = 20;
 // image_url vaut "" quand la page de l'article a été lue sans y trouver de photo : on ne la relit pas.
 const NO_PREVIEW = "";
+// Résumés rédigés par Claude : plafond par passage (coût maîtrisé), dont quelques infos déjà en ligne sans résumé.
+const MAX_AI_PER_RUN = 30;
+const AI_BACKFILL_PER_RUN = 10;
+let aiWritten = 0;
+
+/** Vidéos YouTube et produits Lifestyle : pas de résumé rédigé, l'extrait suffit. */
+const needsBody = (sport: string, link: string) => sport !== LIFESTYLE && !link.startsWith("https://www.youtube.com/");
+
+async function aiBody(sport: string, brief: { title: string; snippet: string; link: string; publisher: string }): Promise<string> {
+  if (!aiUsable() || aiWritten >= MAX_AI_PER_RUN || !needsBody(sport, brief.link)) return "";
+  const body = await writeBody(brief);
+  if (body) aiWritten++;
+  return body ?? "";
+}
+
+/** Infos déjà en ligne sans résumé rédigé : les plus récentes d'abord, quelques-unes par passage. */
+async function backfillBodies() {
+  if (!supabase || DRY_RUN || !aiUsable()) return;
+  const since = new Date(Date.now() - 7 * 86400_000).toISOString();
+  const { data, error } = await supabase.from("articles").select("id, title, summary, sport, source_name, source_url")
+    .eq("status", "published").or("body.is.null,body.eq.").neq("sport", LIFESTYLE)
+    .not("source_url", "like", "https://www.youtube.com/%").gte("published_at", since)
+    .order("published_at", { ascending: false }).limit(AI_BACKFILL_PER_RUN);
+  if (error) return console.warn(`Infos sans résumé indisponibles : ${error.message}`);
+  let added = 0;
+  for (const row of data) {
+    if (!aiUsable() || aiWritten >= MAX_AI_PER_RUN) break;
+    const body = await aiBody(row.sport, { title: row.title, snippet: row.summary ?? "", link: row.source_url, publisher: row.source_name });
+    if (!body) continue;
+    const { error } = await supabase.from("articles").update({ body }).eq("id", row.id).or("body.is.null,body.eq.");
+    if (error) console.warn(`  résumé non enregistré (${row.source_url}) : ${error.message}`);
+    else added++;
+  }
+  console.log(`${added} résumés rédigés pour des infos déjà en ligne`);
+}
 
 type Item = { title: string; link: string; snippet: string; full?: string; image?: string; date: string; publisher: string; source: Source };
 
@@ -290,7 +326,9 @@ async function main() {
     console.error(`Secret manquant : ${missing.join(", ")}. À ajouter dans Settings > Secrets and variables > Actions, onglet Secrets.`);
     process.exit(1);
   }
-  console.log("Mode RSS français : aucun service IA, aucune traduction automatique.");
+  console.log(aiUsable()
+    ? "Mode RSS français, résumés rédigés par Claude (ANTHROPIC_API_KEY)."
+    : "Mode RSS français, sans IA (pas de clé ANTHROPIC_API_KEY) : titre et extrait seulement.");
 
   const all = await fetchAll();
   const unique = [...new Map(all.map((i) => [i.link, i])).values()];
@@ -327,7 +365,9 @@ async function main() {
     const preview = item.image ? undefined : await tryPreview(item.link);
     const image = item.image ?? (preview === undefined ? null : preview ?? NO_PREVIEW);
     const title = item.title.trim().slice(0, 300);
-    const content = { title, summary: excerpt(item.snippet, title), body: item.full ?? "", sport: item.source.sport === LIFESTYLE ? LIFESTYLE : sportOf(title, item.source.sport), tags: [] };
+    const sport = item.source.sport === LIFESTYLE ? LIFESTYLE : sportOf(title, item.source.sport);
+    const body = item.full ?? await aiBody(sport, { title, snippet: item.snippet, link: item.link, publisher: item.publisher });
+    const content = { title, summary: excerpt(item.snippet, title), body, sport, tags: [] };
     const row = {
       slug: `${slugify(content.title)}-${Date.now().toString(36)}`,
       ...content,
@@ -347,6 +387,8 @@ async function main() {
       if (row.sport !== item.source.sport) remember(recent, item.source.sport, row.title);
     }
   }
+  await backfillBodies();
+  if (aiWritten) console.log(`${aiWritten} résumés rédigés par Claude pendant ce passage`);
 }
 
 main().catch((e) => {
