@@ -5,8 +5,20 @@ on:
     # Toutes les 30 minutes, à xx:07 et xx:37 (UTC), en dehors du début de l'heure.
     # GitHub peut retarder les tâches planifiées : ce n'est pas du temps réel garanti.
     - cron: "7,37 * * * *"
-  workflow_dispatch: {}       # bouton "Run workflow" pour lancer à la main
+  # Bouton "Run workflow" pour lancer à la main (tout de suite). Le robot se relance aussi lui-même
+  # avec attendre=true : voir le job "relancer" plus bas.
+  workflow_dispatch:
+    inputs:
+      attendre:
+        description: "Attendre ~30 min avant de lancer (utilisé par la relance automatique)"
+        type: boolean
+        default: false
 
+# GitHub ne déclenche qu'une partie des passages planifiés (souvent 1 à 3 par jour). Le robot se relance
+# donc lui-même : à la fin de chaque passage, il programme le suivant, qui attend 28 minutes grâce à
+# l'environnement « attente-30min » (règle « Wait timer » : l'attente n'occupe aucune machine).
+# Le cron ci-dessus reste en secours pour redémarrer la chaîne si elle s'arrête. Le groupe de
+# concurrence ne garde qu'un passage en attente : deux chaînes ne peuvent pas s'additionner.
 permissions:
   contents: read
 
@@ -16,10 +28,18 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  attendre:
+    if: ${{ inputs.attendre }}
+    runs-on: ubuntu-latest
+    environment: attente-30min
+    steps:
+      - run: echo "Attente de l'environnement attente-30min terminée"
+
   pipeline:
+    needs: attendre
     # Ne tourne tout seul qu'une fois la variable PIPELINE_ENABLED mise à "true"
     # (Settings > Secrets and variables > Actions > Variables). Le lancement manuel marche toujours.
-    if: ${{ vars.PIPELINE_ENABLED == 'true' || github.event_name == 'workflow_dispatch' }}
+    if: ${{ !cancelled() && (needs.attendre.result == 'success' || needs.attendre.result == 'skipped') && (vars.PIPELINE_ENABLED == 'true' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -37,3 +57,25 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           ANTHROPIC_MODEL: ${{ vars.ANTHROPIC_MODEL }}
           PIPELINE_DEFAULT_STATUS: ${{ vars.PIPELINE_DEFAULT_STATUS || 'published' }}
+
+  relancer:
+    # Programme le passage suivant, même si celui-ci a échoué (sinon la chaîne s'arrêterait).
+    needs: pipeline
+    if: ${{ !cancelled() && vars.PIPELINE_ENABLED == 'true' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Programmer le passage suivant
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Garde-fou : sans le délai de l'environnement, le robot tournerait en boucle.
+          wait=$(gh api "repos/${{ github.repository }}/environments/attente-30min" \
+            --jq '[.protection_rules[]? | select(.type == "wait_timer") | .wait_timer] | max // 0' 2>/dev/null || echo 0)
+          if [ "${wait:-0}" -lt 20 ]; then
+            echo "::warning::Environnement attente-30min absent ou sans « Wait timer » d'au moins 20 min : pas de relance automatique."
+            exit 0
+          fi
+          gh workflow run pipeline.yml --repo "${{ github.repository }}" --ref main -f attendre=true
+          echo "Passage suivant programmé (attente de $wait min)."
