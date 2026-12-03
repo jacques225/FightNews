@@ -15,8 +15,9 @@ Le robot RSS (`pipeline/run.ts`, sans IA) n'enregistre qu'un titre, un extrait d
 et le lien du média. Ce skill écrit le corps de l'article (`articles.body`). La page `/article/[slug]` l'affiche
 avec `components/ArticleBody.tsx`, précédé de « D'après <média> » et suivi du bouton « Lire l'article original ».
 
-Il tourne dans une session Claude Code (à la demande, ou en routine planifiée) : jamais dans le robot GitHub,
-qui n'a pas de crédit IA.
+Depuis décembre 2026, le robot GitHub rédige aussi un résumé plus court tout seul quand le secret ANTHROPIC_API_KEY
+est présent (`pipeline/ai-writer.ts`, une seule source). Ce skill reste utile pour un article plus fouillé : il tourne dans
+une session Claude Code (à la demande, ou en routine planifiée).
 
 ## Règles non négociables
 
