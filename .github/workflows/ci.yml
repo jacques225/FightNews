@@ -6,6 +6,10 @@ on:
   push:
     branches: [main]
 
+# Jeton GitHub en lecture seule : ces tâches n'écrivent rien dans le dépôt.
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
