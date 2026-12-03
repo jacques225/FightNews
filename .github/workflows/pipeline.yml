@@ -72,8 +72,10 @@ jobs:
         run: |
           # Garde-fou : sans le délai de l'environnement, le robot tournerait en boucle.
           wait=$(gh api "repos/${{ github.repository }}/environments/attente-30min" \
-            --jq '[.protection_rules[]? | select(.type == "wait_timer") | .wait_timer] | max // 0' 2>/dev/null || echo 0)
-          if [ "${wait:-0}" -lt 20 ]; then
+            --jq '[.protection_rules[]? | select(.type == "wait_timer") | .wait_timer] | max // 0' 2>/dev/null || true)
+          # Réponse d'erreur (environnement absent, 404) ou valeur vide : on considère qu'il n'y a pas d'attente.
+          case "$wait" in ''|*[!0-9]*) wait=0 ;; esac
+          if [ "$wait" -lt 20 ]; then
             echo "::warning::Environnement attente-30min absent ou sans « Wait timer » d'au moins 20 min : pas de relance automatique."
             exit 0
           fi
