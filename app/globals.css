@@ -451,3 +451,27 @@ main.container { padding-top: 32px; min-height: 70vh; }
 .comp-head h1 { font-size: var(--step-display); line-height: 1.02; }
 .comp-head h1::after { width: 64px; height: 4px; margin-top: 16px; }
 .comp-head p { margin-top: 14px; font-size: var(--step-body); }
+
+/* Replay : vignettes 16:9 avec bouton lecture, type de vidéo et lien direct vers YouTube */
+.replay { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.replay-link { display: flex; flex-direction: column; gap: 12px; }
+.replay-img { aspect-ratio: 16 / 9; }
+.replay-link:hover .card-img img { transform: scale(1.03); }
+.replay-link:hover .card-title { color: var(--red); }
+.replay-play {
+  position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; translate: -50% -50%;
+  background: rgb(0 0 0 / .62); border-radius: 50%; transition: background var(--t-hover);
+}
+.replay-play::after {
+  content: ""; position: absolute; left: 22px; top: 18px;
+  border-style: solid; border-width: 10px 0 10px 16px; border-color: transparent transparent transparent #fff;
+}
+.replay-link:hover .replay-play { background: var(--red); }
+.replay-kind {
+  position: absolute; left: 0; bottom: 0; padding: 4px 10px; background: var(--ink); color: var(--bg);
+  font-size: 12px; font-weight: 600; box-shadow: inset 3px 0 0 var(--c);
+}
+.replay .meta { margin: 0; }
+.replay-yt { color: var(--ink-2); }
+.replay-yt span { text-decoration: underline; text-underline-offset: 3px; }
+.replay-yt:hover { color: var(--red); }
