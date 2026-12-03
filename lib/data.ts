@@ -3,6 +3,7 @@ import type { Article } from "./types";
 import { FRENCH_PUBLISHERS } from "./rss-sources";
 import { DEMO_ARTICLES } from "./demo";
 import { LIFESTYLE } from "./sports";
+import { isYouTubeUrl, replayKind, type ReplayKind } from "./replay";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -51,6 +52,35 @@ export async function getPage(page: number, sport?: string): Promise<ArticlePage
   if (error?.code === "PGRST103") return { articles: [], page, totalPages: 0 }; // page au-delà de la dernière
   if (error) throw error;
   return { articles: data as Article[], page, totalPages: Math.max(1, Math.ceil((count ?? 0) / PER_PAGE)) };
+}
+
+export type Replay = Article & { kind: ReplayKind };
+
+/**
+ * Les vidéos de combats (page Replay), de la plus récente à la plus ancienne. Ce sont les vidéos YouTube déjà
+ * publiées dans les actus, triées d'après leur titre : elles restent aussi dans les actus et leurs rubriques.
+ */
+export async function getReplays(limit = 600): Promise<Replay[]> {
+  let videos: Article[];
+  if (!supabase) {
+    videos = demo().filter((a) => isYouTubeUrl(a.source_url));
+  } else {
+    const { data, error } = await supabase
+      .from("articles")
+      .select("*")
+      .eq("status", "published")
+      .in("source_name", FRENCH_PUBLISHERS)
+      .neq("sport", LIFESTYLE)
+      .like("source_url", "https://www.youtube.com/watch%")
+      .order("published_at", { ascending: false })
+      .limit(limit);
+    if (error) throw error;
+    videos = data as Article[];
+  }
+  return videos.flatMap((a) => {
+    const kind = replayKind(a.title);
+    return kind ? [{ ...a, kind }] : [];
+  });
 }
 
 export async function getArticle(slug: string): Promise<Article | null> {
