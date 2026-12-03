@@ -91,15 +91,38 @@ async function shopCountsToday(): Promise<Map<string, number>> {
   return counts;
 }
 
+/**
+ * Découpe une liste de liens en lots dont la requête Supabase (.in("source_url", …)) reste sous la limite
+ * des en-têtes HTTP (~16 Ko) : les liens des boutiques (Venum, Fairtex…) sont longs et 200 d'un coup
+ * donnaient des URL de 16 000 à 22 000 caractères, ce qui faisait échouer tout le passage du robot.
+ */
+function linkBatches<T extends { link: string }>(items: T[], maxChars = 6000, maxItems = 200): T[][] {
+  const batches: T[][] = [];
+  let batch: T[] = [];
+  let size = 0;
+  for (const item of items) {
+    const cost = encodeURIComponent(item.link).length + 3;
+    if (batch.length && (size + cost > maxChars || batch.length >= maxItems)) {
+      batches.push(batch);
+      batch = [];
+      size = 0;
+    }
+    batch.push(item);
+    size += cost;
+  }
+  if (batch.length) batches.push(batch);
+  return batches;
+}
+
 /** Liens déjà en base (publiés, en brouillon ou écartés), avec pour chacun : reste-t-il une photo à ajouter ? */
 async function knownLinks(items: Item[]): Promise<Map<string, boolean>> {
   const known = new Map<string, boolean>();
   if (!supabase) return known;
-  for (let i = 0; i < items.length; i += 200) {
+  for (const batch of linkBatches(items)) {
     const { data, error } = await supabase
       .from("articles")
       .select("source_url, image_url, status")
-      .in("source_url", items.slice(i, i + 200).map((u) => u.link));
+      .in("source_url", batch.map((u) => u.link));
     if (error) throw error;
     data.forEach((r) => known.set(r.source_url, !r.image_url && r.status !== "rejected"));
   }
@@ -198,8 +221,7 @@ async function refreshVideos() {
 async function addMissingExcerpts(items: Item[]) {
   if (!supabase || DRY_RUN) return;
   let added = 0;
-  for (let i = 0; i < items.length; i += 200) {
-    const batch = items.slice(i, i + 200);
+  for (const batch of linkBatches(items)) {
     const { data, error } = await supabase.from("articles").select("id,source_url,title,summary,body")
       .in("status", ["draft", "published"]).in("source_url", batch.map((item) => item.link));
     if (error) throw error;
