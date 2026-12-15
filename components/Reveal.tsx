@@ -28,7 +28,7 @@ export default function Reveal() {
     const lead = document.querySelector<HTMLElement>("[data-lead]");
     if (lead) {
       const frame = lead.querySelector<HTMLElement>(".card-img");
-      const img = frame?.querySelector("img");
+      const img = frame?.querySelector<HTMLImageElement>("img:not(.photo-backdrop)");
       if (frame) animate(frame, { clipPath: ["inset(0 0 100% 0)", "inset(0 0 0% 0)"] }, { duration: 1.1, ease: EXPO });
       // Une fois posée, la photo rend la main au survol (CSS).
       if (img) animate(img, { transform: ["scale(1.12)", "scale(1)"] }, { duration: 1.6, ease: EXPO }).then(() => { img.style.transform = ""; });
@@ -36,7 +36,7 @@ export default function Reveal() {
     }
 
     // Parallaxe douce de la photo de la une, liée au défilement.
-    const leadImg = lead?.querySelector<HTMLElement>(".card-img img");
+    const leadImg = lead?.querySelector<HTMLElement>(".card-img img:not(.photo-backdrop)");
     if (lead && leadImg) {
       stops.push(scroll(animate(leadImg, { translate: ["0 -6%", "0 6%"] }, { ease: "linear" }), { target: lead.querySelector(".card-img")!, offset: ["start end", "end start"] }));
     }
@@ -61,7 +61,7 @@ export default function Reveal() {
       const sideways = section.classList.contains("upcoming");
       const head = section.querySelector<HTMLElement>(".section-head, h2");
       const items = Array.from(section.querySelectorAll<HTMLElement>("[data-reveal-item]"));
-      const pics = items.map((i) => i.querySelector<HTMLElement>(".card-img img")).filter(Boolean) as HTMLElement[];
+      const pics = items.map((i) => i.querySelector<HTMLElement>(".card-img img:not(.photo-backdrop)")).filter(Boolean) as HTMLElement[];
       const from = sideways ? "translateX(48px)" : "translateY(28px)";
 
       const hidden = head ? [head, ...items] : items;

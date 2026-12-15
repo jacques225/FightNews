@@ -140,6 +140,12 @@ main.container { padding-top: 32px; min-height: 70vh; }
 .card-large .card-fallback { font-size: clamp(64px, 8vw, 120px); }
 .card-large .card-img img { inset: -7% 0; height: 114%; will-change: transform, translate; }
 
+/* Visuel trop large, carré ou vertical pour son cadre (infographie, affiche, bandeau…) : montré en
+   entier sur une copie floutée de lui-même, sans zoom au survol ni parallaxe qui rogneraient le texte. */
+.card-img img[data-fit="contain"] { inset: 0; height: 100%; object-fit: contain; translate: none !important; }
+.card:hover .card-img img[data-fit="contain"] { transform: none; }
+.card-img .photo-backdrop { position: absolute; inset: -24px; width: calc(100% + 48px); height: calc(100% + 48px); object-fit: cover; filter: blur(24px) saturate(1.1); opacity: .9; transform: none !important; pointer-events: none; }
+
 /* Carte compacte : vignette carrée à droite */
 .card-compact { display: grid; grid-template-columns: minmax(0, 1fr) 120px; gap: 16px; align-items: start; }
 .card-compact .card-img { grid-column: 2; grid-row: 1; aspect-ratio: 1; }
@@ -256,6 +262,8 @@ main.container { padding-top: 32px; min-height: 70vh; }
 .article > .meta { font-size: 14px; }
 .article-photo { margin: 32px 0 0; }
 .article-photo img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: var(--paper); }
+/* Sur la page article, un visuel qui ne tient pas en 16:9 garde son propre format. */
+.article-photo img[data-fit="contain"] { aspect-ratio: auto; height: auto; max-height: 80vh; object-fit: contain; }
 .article-photo figcaption { margin-top: 8px; color: var(--muted); font-size: var(--step-small); }
 .article-photo + .meta { margin-top: 2px; }
 .article-video { margin: 32px 0 0; }
