@@ -263,7 +263,14 @@ function repairXml(xml: string) {
       return start + text.replace(/\]\]>/g, "]]]]><![CDATA[>") + end;
     })
     .split(/(<!\[CDATA\[[\s\S]*?\]\]>)/)
-    .map((part, i) => (i % 2 ? part : part.replace(/<(br|hr|img|input|wbr|col|area|embed|meta)\b([^>]*?)\s*\/?>/gi, "<$1$2/>")))
+    .map((part, i) =>
+      i % 2
+        ? part
+        : part
+            .replace(/<(br|hr|img|input|wbr|col|area|embed|meta)\b([^>]*?)\s*\/?>/gi, "<$1$2/>")
+            // "&" seul dans une adresse (?a=1&b=2), comme dans le flux MMA de L'Équipe : on l'écrit "&amp;".
+            .replace(/&(?!#\d+;|#x[\da-f]+;|[a-z][\w.-]*;)/gi, "&amp;"),
+    )
     .join("");
 }
 
